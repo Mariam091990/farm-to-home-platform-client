@@ -1,15 +1,16 @@
-import Navbar from '@/components/shared/Navbar';
+import Navbar from "@/components/shared/Navbar";
 
 
-const layout = () => {
+export default function PublicLayout({
+    children,
+}: {
+    children: React.ReactNode;
+}) {
     return (
-        <div>
+        <>
             <Navbar />
-            <footer>
-                <p>&copy; 2023 Farm to Home. All rights reserved.</p>
-            </footer>
-        </div>
+            <main className="min-h-screen">{children}</main>
+            
+        </>
     );
-};
-
-export default layout;
+}

@@ -7,6 +7,7 @@ import { useState } from "react";
 import {
     Menu,
     Package,
+    CropIcon,
     ArrowRight,
     LogOut,
     LayoutDashboard,
@@ -46,11 +47,10 @@ const role = (session?.user as { role?: string } | undefined)?.role?.toLowerCase
 
 const dashboardHref =
     role === "admin"
-        ? "/admin/dashboard"
+        ? "dashboard/admin"
         : role === "operator"
-            ? "/operator/dashboard"
-            : "/customer/dashboard";
-
+            ? "/dashboard/operator"
+            : "/dashboard/user";
 
     const isLoggedIn = !!session?.user;
 
@@ -81,7 +81,7 @@ const dashboardHref =
                 {/* Logo */}
                 <Link href="/" className="flex items-center gap-2.5">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-900 text-white">
-                        <Package size={23} />
+                        <CropIcon size={23} />
                     </div>
 
                     <div>
@@ -154,7 +154,7 @@ const dashboardHref =
                                     }
                                 />
                                 <TooltipContent className="bg-stone-900 text-white">
-                                    Manage your account and rentals
+                                    Manage your account and pre-orders in the dashboard
                                 </TooltipContent>
                             </Tooltip>
                             {/* <Link href="/dashboard" className={outlineButton}>
