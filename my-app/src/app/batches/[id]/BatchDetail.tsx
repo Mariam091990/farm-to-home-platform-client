@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth-client";
 import { toast } from "react-hot-toast";
+import { useState } from "react"
 
 import {
     ArrowLeft,
@@ -17,6 +18,7 @@ import {
     Store,
     Tag,
     Loader2,
+    X
 } from "lucide-react";
 
 import type { Batch } from "@/components/shared/BatchCard";
@@ -30,7 +32,30 @@ export default function BatchDetail({ batch }: BatchDetailProps) {
     const { data: session, isPending } = useSession();
 
     const userRole = session?.user?.role;
+
     const isBuyer = userRole === "user";
+
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [quantityKg, setQuantityKg] = useState("");
+    const [buyerPhone, setBuyerPhone] = useState("");
+    const [deliveryDistrict, setDeliveryDistrict] = useState("");
+    const [deliveryAddress, setDeliveryAddress] = useState("");
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const quantity = Number(quantityKg);
+
+    const isValidQuantity =
+        quantityKg.trim() !== "" &&
+        Number.isInteger(quantity) &&
+        quantity >= batch.minOrderKg &&
+        quantity <= batch.availableKg;
+
+    const totalAmount = isValidQuantity
+        ? quantity * batch.pricePerKg + batch.deliveryCharge
+        : 0;
+
+
+
 
     const harvestDate = new Date(batch.harvestDate);
 
@@ -90,7 +115,6 @@ export default function BatchDetail({ batch }: BatchDetailProps) {
             router.push(
                 `/login?callbackURL=${encodeURIComponent(callbackURL)}`
             );
-
             return;
         }
 
@@ -104,9 +128,70 @@ export default function BatchDetail({ batch }: BatchDetailProps) {
             return;
         }
 
-        // Pre-order form will be implemented next.
-        router.push(`/batches/${batch._id}?action=preorder`);
+        setIsModalOpen(true);
     };
+
+    const handleSubmitOrder = async (
+    e: React.FormEvent<HTMLFormElement>
+) => {
+    e.preventDefault();
+
+    if (!isValidQuantity) {
+        toast.error("Please enter a valid quantity.");
+        return;
+    }
+
+    try {
+        setIsSubmitting(true);
+
+        // 1. Create order
+        const orderResponse = await fetch("/api/orders", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                batchId: batch._id,
+                buyerPhone,
+                deliveryDistrict,
+                deliveryAddress,
+                quantityKg: quantity,
+            }),
+        });
+
+        const orderResult = await orderResponse.json();
+
+        if (!orderResponse.ok || !orderResult.success) {
+            throw new Error(orderResult.message || "Order creation failed.");
+        }
+
+        const orderId = orderResult.data._id;
+
+        // 2. Start Stripe Checkout
+        const paymentResponse = await fetch("/api/payments/checkout", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ orderId }),
+        });
+
+        const paymentResult = await paymentResponse.json();
+
+        if (!paymentResponse.ok || !paymentResult.success) {
+            throw new Error(paymentResult.message || "Payment initialization failed.");
+        }
+
+        // 3. Redirect to Stripe
+        window.location.href = paymentResult.data.checkoutUrl;
+
+    } catch (error) {
+        toast.error(
+            error instanceof Error ? error.message : "Something went wrong."
+        );
+        setIsSubmitting(false);
+    }
+};
 
     const roleBlocked = !!session?.user && !isBuyer;
 
@@ -394,6 +479,173 @@ export default function BatchDetail({ batch }: BatchDetailProps) {
                     </div>
                 </div>
             </section>
+
+            {isModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                    <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+
+                        <div className="mb-6 flex items-center justify-between">
+                            <div>
+                                <h2 className="text-2xl font-bold text-gray-900">
+                                    Place Your Pre-Order
+                                </h2>
+                                <p className="mt-1 text-sm text-gray-500">
+                                    {batch.title}
+                                </p>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setIsModalOpen(false)}
+                                className="rounded-full p-2 text-gray-500 hover:bg-gray-100"
+                                aria-label="Close modal"
+                            >
+                                <X size={22} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleSubmitOrder} className="space-y-4">
+                            <div>
+                                <label className="mb-1 block text-sm font-semibold">
+                                    Full Name
+                                </label>
+                                <input
+                                    value={session?.user?.name ?? ""}
+                                    readOnly
+                                    className="w-full rounded-lg border bg-gray-100 px-4 py-3 text-gray-600"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="mb-1 block text-sm font-semibold">
+                                    Email
+                                </label>
+                                <input
+                                    value={session?.user?.email ?? ""}
+                                    readOnly
+                                    className="w-full rounded-lg border bg-gray-100 px-4 py-3 text-gray-600"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="mb-1 block text-sm font-semibold">
+                                    Phone Number
+                                </label>
+                                <input
+                                    type="tel"
+                                    value={buyerPhone}
+                                    onChange={(e) => setBuyerPhone(e.target.value)}
+                                    placeholder="Enter phone number"
+                                    required
+                                    className="w-full rounded-lg border px-4 py-3 outline-none focus:border-green-600"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="mb-1 block text-sm font-semibold">
+                                    Delivery District
+                                </label>
+                                <input
+                                    value={deliveryDistrict}
+                                    onChange={(e) => setDeliveryDistrict(e.target.value)}
+                                    placeholder="Enter delivery district"
+                                    required
+                                    className="w-full rounded-lg border px-4 py-3 outline-none focus:border-green-600"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="mb-1 block text-sm font-semibold">
+                                    Delivery Address
+                                </label>
+                                <textarea
+                                    value={deliveryAddress}
+                                    onChange={(e) => setDeliveryAddress(e.target.value)}
+                                    placeholder="Enter your full delivery address"
+                                    required
+                                    rows={3}
+                                    className="w-full rounded-lg border px-4 py-3 outline-none focus:border-green-600"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="mb-1 block text-sm font-semibold">
+                                    Quantity (kg)
+                                </label>
+                                <input
+                                    type="number"
+                                    min={batch.minOrderKg}
+                                    max={batch.availableKg}
+                                    step={1}
+                                    value={quantityKg}
+                                    onChange={(e) => setQuantityKg(e.target.value)}
+                                    placeholder={`Minimum ${batch.minOrderKg} kg`}
+                                    required
+                                    className="w-full rounded-lg border px-4 py-3 outline-none focus:border-green-600"
+                                />
+
+                                <p className="mt-1 text-xs text-gray-500">
+                                    Minimum: {batch.minOrderKg} kg ·
+                                    Available: {batch.availableKg} kg
+                                </p>
+
+                                {quantityKg && !isValidQuantity && (
+                                    <p className="mt-1 text-sm text-red-600">
+                                        Enter a whole number between {batch.minOrderKg}
+                                        and {batch.availableKg} kg.
+                                    </p>
+                                )}
+                            </div>
+
+                            {/* Price Summary */}
+                            <div className="rounded-xl bg-green-50 p-4">
+                                <h3 className="mb-3 font-bold text-green-900">
+                                    Price Summary
+                                </h3>
+
+                                <div className="space-y-2 text-sm">
+                                    <div className="flex justify-between">
+                                        <span>Quantity × Price/kg</span>
+                                        <span>
+                                            ৳{isValidQuantity
+                                                ? (quantity * batch.pricePerKg).toLocaleString("en-BD")
+                                                : "0"}
+                                        </span>
+                                    </div>
+
+                                    <div className="flex justify-between">
+                                        <span>Delivery Charge</span>
+                                        <span>
+                                            ৳{batch.deliveryCharge.toLocaleString("en-BD")}
+                                        </span>
+                                    </div>
+
+                                    <div className="border-t border-green-200 pt-3">
+                                        <div className="flex justify-between text-lg font-bold text-green-800">
+                                            <span>Total Amount</span>
+                                            <span>
+                                                ৳{totalAmount.toLocaleString("en-BD")}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button
+                                type="submit"
+                                disabled={isSubmitting}
+                                className="w-full rounded-lg bg-green-700 px-5 py-3 font-bold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-gray-400"
+                            >
+                                {isSubmitting ? "Processing..." : "Confirm Order & Pay"}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+
+
+
         </main>
     );
 }

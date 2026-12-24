@@ -12,6 +12,54 @@ import BatchCard, {
     type Batch,
 } from "@/components/shared/BatchCard";
 
+
+
+// async function getLatestBatches(): Promise<Batch[]> {
+//     try {
+//         const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+
+//         if (!apiUrl) {
+//             console.error("NEXT_PUBLIC_API_URL is not configured");
+//             return [];
+//         }
+
+//         const response = await fetch(
+//             `${apiUrl}/api/v1/batches`,
+//             {
+//                 cache: "no-store",
+//             }
+//         );
+
+//         if (!response.ok) {
+//             throw new Error("Failed to fetch batches");
+//         }
+
+//         const result = await response.json();
+
+//         if (!result.success || !Array.isArray(result.data)) {
+//             return [];
+//         }
+
+//         return result.data
+//             .filter(
+//                 (batch: Batch) => batch.status === "open"
+//             )
+//             .sort(
+//                 (a: Batch, b: Batch) =>
+//                     new Date(b.createdAt).getTime() -
+//                     new Date(a.createdAt).getTime()
+//             )
+//             .slice(0, 6);
+//     } catch (error) {
+//         console.error("Home page batch fetching error:", error);
+//         return [];
+//     }
+// }
+
+// Allow dynamic rendering because this page fetches live batch data.
+
+
+
 async function getLatestBatches(): Promise<Batch[]> {
     try {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL;
@@ -21,40 +69,51 @@ async function getLatestBatches(): Promise<Batch[]> {
             return [];
         }
 
-        const response = await fetch(
-            `${apiUrl}/api/v1/batches`,
-            {
-                cache: "no-store",
-            }
-        );
+        const endpoint = `${apiUrl.replace(/\/+$/, "")}/api/v1/batches`;
+
+        console.log("Fetching batches from:", endpoint);
+
+        const response = await fetch(endpoint, {
+            cache: "no-store",
+        });
+
+        console.log("API response status:", response.status);
+        console.log("API response OK:", response.ok);
+
+        const responseText = await response.text();
 
         if (!response.ok) {
-            throw new Error("Failed to fetch batches");
+            console.error("Backend error response:", responseText);
+            throw new Error(
+                `Failed to fetch batches: ${response.status} ${response.statusText}`
+            );
         }
 
-        const result = await response.json();
+        const result = JSON.parse(responseText);
+
+        console.log("Batches API response:", result);
 
         if (!result.success || !Array.isArray(result.data)) {
+            console.error("Unexpected API response structure:", result);
             return [];
         }
 
         return result.data
-            .filter(
-                (batch: Batch) => batch.status === "open"
-            )
+            .filter((batch: Batch) => batch.status === "open")
             .sort(
                 (a: Batch, b: Batch) =>
                     new Date(b.createdAt).getTime() -
                     new Date(a.createdAt).getTime()
             )
             .slice(0, 6);
+
     } catch (error) {
         console.error("Home page batch fetching error:", error);
         return [];
     }
 }
 
-// Allow dynamic rendering because this page fetches live batch data.
+
 export const instant = false;
 
 export default async function HomePage() {
