@@ -1,8 +1,8 @@
 
 import Link from "next/link";
+import { Suspense } from "react";
 import {
     Ban,
-   
     ShoppingBag,
     Leaf,
 } from "lucide-react";
@@ -13,7 +13,17 @@ interface PaymentCancelPageProps {
     }>;
 }
 
-export default async function PaymentCancelPage({
+export default function PaymentCancelPage({
+    searchParams,
+}: PaymentCancelPageProps) {
+    return (
+        <Suspense fallback={<PaymentCancelLoading />}>
+            <PaymentCancelContent searchParams={searchParams} />
+        </Suspense>
+    );
+}
+
+async function PaymentCancelContent({
     searchParams,
 }: PaymentCancelPageProps) {
     const { orderId } = await searchParams;
@@ -35,17 +45,19 @@ export default async function PaymentCancelPage({
 
                 <p className="mx-auto mb-8 max-w-sm leading-7 text-gray-600">
                     You cancelled the payment process before completing
-                    your purchase. Don&apost worry! Your order information
+                    your purchase. Don&apos;t worry! Your order information
                     is still available.
                 </p>
 
                 <div className="mb-8 rounded-xl bg-amber-50 p-5 text-left">
                     <div className="flex items-start gap-3">
                         <ShoppingBag className="mt-0.5 size-6 shrink-0 text-amber-700" />
+
                         <div>
                             <h2 className="font-semibold text-amber-900">
                                 Your order is not confirmed
                             </h2>
+
                             <p className="mt-1 text-sm leading-6 text-amber-800">
                                 You can return to your orders and continue
                                 with the payment process if the order is
@@ -60,6 +72,7 @@ export default async function PaymentCancelPage({
                         <p className="text-xs font-medium text-gray-500">
                             Order Reference
                         </p>
+
                         <p className="mt-1 break-all text-sm text-gray-700">
                             {orderId}
                         </p>
@@ -84,6 +97,16 @@ export default async function PaymentCancelPage({
                     </Link>
                 </div>
             </div>
+        </main>
+    );
+}
+
+function PaymentCancelLoading() {
+    return (
+        <main className="flex min-h-screen items-center justify-center bg-gray-50">
+            <p className="text-gray-600">
+                Loading payment information...
+            </p>
         </main>
     );
 }

@@ -12,7 +12,7 @@ import BatchCard, {
     type Batch,
 } from "@/components/shared/BatchCard";
 
-
+import { connection } from "next/server";
 
 // async function getLatestBatches(): Promise<Batch[]> {
 //     try {
@@ -117,6 +117,8 @@ async function getLatestBatches(): Promise<Batch[]> {
 export const instant = false;
 
 export default async function HomePage() {
+  await connection();
+
     const batches = await getLatestBatches();
 
     return (

@@ -2,8 +2,10 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
+import { connection } from "next/server";
 
 export async function GET() {
+       await connection();
     try {
         // Verify the current session
         const session = await auth.api.getSession({

@@ -5,8 +5,9 @@ import { auth } from "@/lib/auth";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL;
 const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET;
-
+import { connection } from "next/server";
 export async function GET() {
+     await connection();
     try {
         const session = await auth.api.getSession({
             headers: await headers(),
