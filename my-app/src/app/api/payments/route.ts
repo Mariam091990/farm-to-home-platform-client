@@ -41,7 +41,8 @@ export const GET = async (request: NextRequest) => {
                 method: "GET",
                 headers: {
                     "Content-Type": "application/json",
-                    "x-internal-secret": process.env.INTERNAL_API_SECRET!,
+                    // "x-internal-secret": process.env.INTERNAL_API_SECRET!,
+                    "x-internal-api-secret": process.env.INTERNAL_API_SECRET!,
                     "x-buyer-id": session.user.id,
                     "x-buyer-name": session.user.name,
                     "x-buyer-email": session.user.email,
