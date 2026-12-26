@@ -1,313 +1,311 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
-import Image from "next/image";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import {
-    ArrowLeft,
-    CalendarDays,
-    MapPin,
-    Scale,
-    Leaf,
-    RefreshCw,
-} from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 
 interface Batch {
     _id: string;
-    cropName: string;
-    category: string;
     title: string;
-    description: string;
-    image: string;
-    district: string;
-    harvestDate: string;
+    cropName: string;
     totalKg: number;
     availableKg: number;
-    minOrderKg: number;
-    deliveryCharge: number;
     pricePerKg: number;
-    status: "open" | "dispatched" | "delivered" | "cancelled";
-    operatorName: string;
-    operatorEmail: string;
-    farmName: string;
+    harvestDate: string;
+    status: string;
+}
+
+interface Order {
+    _id: string;
+    buyerName: string;
+    buyerEmail: string;
+    buyerPhone: string;
+    deliveryDistrict: string;
+    deliveryAddress: string;
+    quantityKg: number;
+    totalAmount: number;
+    status: string;
+    paymentStatus: string;
+    createdAt: string;
+}
+
+interface BatchOrdersResponse {
+    batch: Batch;
+    orders: Order[];
+    summary: {
+        totalOrders: number;
+        totalKgSold: number;
+        kgLeft: number;
+        revenue: number;
+    };
 }
 
 const formatDate = (date: string) =>
     new Date(date).toLocaleDateString("en-BD", {
         day: "numeric",
-        month: "long",
+        month: "short",
         year: "numeric",
     });
 
-const statusStyles: Record<Batch["status"], string> = {
-    open: "bg-green-100 text-green-700",
-    dispatched: "bg-blue-100 text-blue-700",
-    delivered: "bg-purple-100 text-purple-700",
-    cancelled: "bg-red-100 text-red-700",
+const formatAmount = (amount: number) =>
+    `৳${amount.toLocaleString("en-BD", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
+
+const statusStyle = (status: string) => {
+    const styles: Record<string, string> = {
+        pending: "bg-yellow-100 text-yellow-800",
+        confirmed: "bg-blue-100 text-blue-800",
+        dispatched: "bg-indigo-100 text-indigo-800",
+        delivered: "bg-green-100 text-green-800",
+        cancelled: "bg-red-100 text-red-800",
+        failed: "bg-red-100 text-red-800",
+        paid: "bg-green-100 text-green-800",
+        unpaid: "bg-yellow-100 text-yellow-800",
+        refund_pending: "bg-orange-100 text-orange-800",
+    };
+
+    return styles[status] || "bg-gray-100 text-gray-700";
 };
 
-export default function BatchDetailsPage() {
+export default function BatchOrdersPage() {
     const params = useParams<{ id: string }>();
     const batchId = params.id;
 
-    const [batch, setBatch] = useState<Batch | null>(null);
+    const [data, setData] = useState<BatchOrdersResponse | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
-    useEffect(() => {
-        const fetchBatch = async () => {
-            try {
-                setLoading(true);
-                setError("");
+    const fetchBatchOrders = useCallback(async () => {
+        try {
+            setError("");
 
-                const response = await fetch("/api/operator/batches", {
-                    cache: "no-store",
-                });
+            const response = await fetch(
+                `/api/operator/batches/${batchId}/orders`,
+                { cache: "no-store" }
+            );
 
-                const result = await response.json();
+            const result = await response.json();
 
-                if (!response.ok || !result.success) {
-                    throw new Error(
-                        result.message || "Failed to fetch batch"
-                    );
-                }
-
-                const selectedBatch = (result.data || []).find(
-                    (item: Batch) => item._id === batchId
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || "Failed to fetch batch orders"
                 );
-
-                if (!selectedBatch) {
-                    throw new Error(
-                        "Batch not found or you do not have permission to view it."
-                    );
-                }
-
-                setBatch(selectedBatch);
-            } catch (err) {
-                setError(
-                    err instanceof Error
-                        ? err.message
-                        : "Something went wrong"
-                );
-            } finally {
-                setLoading(false);
             }
-        };
 
-        if (batchId) {
-            fetchBatch();
+            setData(result.data);
+        } catch (err) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : "Something went wrong"
+            );
+        } finally {
+            setLoading(false);
         }
     }, [batchId]);
+
+    useEffect(() => {
+        if (!batchId) return;
+
+        const timeoutId = window.setTimeout(() => {
+            void fetchBatchOrders();
+        }, 0);
+
+        return () => window.clearTimeout(timeoutId);
+    }, [batchId, fetchBatchOrders]);
 
     if (loading) {
         return (
             <div className="flex min-h-100 items-center justify-center">
                 <RefreshCw className="mr-2 h-5 w-5 animate-spin" />
-                Loading batch details...
+                Loading batch orders...
             </div>
         );
     }
 
-    if (error || !batch) {
+    if (error || !data) {
         return (
             <div className="mx-auto mt-10 max-w-xl rounded-xl border border-red-200 bg-red-50 p-6 text-center">
                 <p className="text-red-600">
-                    {error || "Batch not found"}
+                    {error || "Batch information not found"}
                 </p>
-                <Link
-                    href="/dashboard/operator/my-batches"
-                    className="mt-5 inline-flex items-center gap-2 rounded-lg bg-green-700 px-5 py-2.5 text-white"
+
+                <button
+                    onClick={() => {
+                        setLoading(true);
+                        void fetchBatchOrders();
+                    }}
+                    className="mt-4 rounded-lg bg-green-700 px-5 py-2 text-white"
                 >
-                    <ArrowLeft size={16} />
-                    Back to My Batches
-                </Link>
+                    Try Again
+                </button>
             </div>
         );
     }
 
-    const soldKg = batch.totalKg - batch.availableKg;
+    const { batch, orders, summary } = data;
 
     return (
-        <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
-            {/* Back button */}
-            <Link
-                href="/dashboard/operator/my-batches"
-                className="inline-flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-green-700"
-            >
-                <ArrowLeft size={18} />
-                Back to My Batches
-            </Link>
-
-            {/* Header */}
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div className="space-y-6 p-4 md:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
+                    <Link
+                        href="/dashboard/operator/my-batches"
+                        className="mb-3 inline-flex items-center gap-2 text-sm text-gray-600 hover:text-green-700"
+                    >
+                        <ArrowLeft size={16} />
+                        Back to My Batches
+                    </Link>
+
                     <h1 className="text-2xl font-bold text-gray-900">
-                        Batch Details
+                        {batch.title}
                     </h1>
+
                     <p className="mt-1 text-sm text-gray-500">
-                        Complete information about your batch.
+                        {batch.cropName} · Harvest date:{" "}
+                        {formatDate(batch.harvestDate)}
                     </p>
                 </div>
 
                 <span
-                    className={`w-fit rounded-full px-4 py-2 text-sm font-semibold capitalize ${statusStyles[batch.status]}`}
+                    className={`rounded-full px-3 py-1 text-sm font-semibold capitalize ${statusStyle(batch.status)}`}
                 >
                     {batch.status}
                 </span>
             </div>
 
-            {/* Main batch information */}
-            <div className="grid gap-6 lg:grid-cols-2">
-                {/* Image */}
-                <div className="relative min-h-70 overflow-hidden rounded-2xl bg-gray-100 lg:min-h-100">
-                    <Image
-                        src={batch.image}
-                        alt={batch.title}
-                        fill
-                        priority
-                        sizes="(max-width: 1024px) 100vw, 50vw"
-                        unoptimized
-                        className="object-cover"
-                    />
-                </div>
-
-                {/* Basic information */}
-                <div className="space-y-5 rounded-2xl border bg-white p-6 shadow-sm">
-                    <div>
-                        <p className="text-sm text-green-700">
-                            {batch.category}
-                        </p>
-                        <h2 className="mt-1 text-2xl font-bold text-gray-900">
-                            {batch.title}
-                        </h2>
-                        <p className="mt-1 text-gray-500">
-                            {batch.cropName}
-                        </p>
-                    </div>
-
-                    <p className="leading-7 text-gray-600">
-                        {batch.description}
+            {/* Batch summary */}
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="rounded-xl border bg-white p-5 shadow-sm">
+                    <p className="text-sm text-gray-500">Total Orders</p>
+                    <p className="mt-2 text-2xl font-bold">
+                        {summary.totalOrders}
                     </p>
+                </div>
 
-                    <div className="grid grid-cols-2 gap-4 border-t pt-5">
-                        <div>
-                            <p className="text-xs text-gray-500">
-                                <MapPin className="mr-1 inline" size={14} />
-                                District
-                            </p>
-                            <p className="mt-1 font-semibold">
-                                {batch.district}
-                            </p>
-                        </div>
+                <div className="rounded-xl border bg-white p-5 shadow-sm">
+                    <p className="text-sm text-gray-500">Total KG Sold</p>
+                    <p className="mt-2 text-2xl font-bold">
+                        {summary.totalKgSold} KG
+                    </p>
+                </div>
 
-                        <div>
-                            <p className="text-xs text-gray-500">
-                                <CalendarDays className="mr-1 inline" size={14} />
-                                Harvest Date
-                            </p>
-                            <p className="mt-1 font-semibold">
-                                {formatDate(batch.harvestDate)}
-                            </p>
-                        </div>
-                    </div>
+                <div className="rounded-xl border bg-white p-5 shadow-sm">
+                    <p className="text-sm text-gray-500">KG Left</p>
+                    <p className="mt-2 text-2xl font-bold">
+                        {summary.kgLeft} KG
+                    </p>
+                </div>
 
-                    <div className="border-t pt-5">
-                        <p className="text-sm text-gray-500">
-                            Price per KG
-                        </p>
-                        <p className="text-3xl font-bold text-green-700">
-                            ৳{batch.pricePerKg}
-                        </p>
-                    </div>
+                <div className="rounded-xl border bg-white p-5 shadow-sm">
+                    <p className="text-sm text-gray-500">Revenue</p>
+                    <p className="mt-2 text-2xl font-bold text-green-700">
+                        {formatAmount(summary.revenue)}
+                    </p>
                 </div>
             </div>
 
-            {/* Quantity and pricing */}
-            <div className="rounded-2xl border bg-white p-6 shadow-sm">
-                <h3 className="mb-5 flex items-center gap-2 text-lg font-bold">
-                    <Scale className="text-green-700" />
-                    Quantity & Pricing
-                </h3>
+            {/* Buyer orders */}
+            <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
+                    <div>
+                        <h2 className="text-lg font-bold text-gray-900">
+                            Buyer Orders
+                        </h2>
+                        <p className="text-sm text-gray-500">
+                            Orders placed for this batch
+                        </p>
+                    </div>
 
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                    {[
-                        {
-                            label: "Total Quantity",
-                            value: `${batch.totalKg} KG`,
-                        },
-                        {
-                            label: "Sold Quantity",
-                            value: `${soldKg} KG`,
-                        },
-                        {
-                            label: "Available Quantity",
-                            value: `${batch.availableKg} KG`,
-                        },
-                        {
-                            label: "Minimum Order",
-                            value: `${batch.minOrderKg} KG`,
-                        },
-                        {
-                            label: "Price per KG",
-                            value: `৳${batch.pricePerKg}`,
-                        },
-                        {
-                            label: "Delivery Charge",
-                            value: `৳${batch.deliveryCharge}`,
-                        },
-                    ].map((item) => (
-                        <div
-                            key={item.label}
-                            className="rounded-xl bg-gray-50 p-4"
-                        >
-                            <p className="text-sm text-gray-500">
-                                {item.label}
-                            </p>
-                            <p className="mt-2 text-lg font-bold text-gray-800">
-                                {item.value}
-                            </p>
-                        </div>
-                    ))}
+                    <button
+                        onClick={() => {
+                            setLoading(true);
+                            void fetchBatchOrders();
+                        }}
+                        className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm hover:bg-gray-50"
+                    >
+                        <RefreshCw size={15} />
+                        Refresh
+                    </button>
                 </div>
-            </div>
 
-            {/* Operator information */}
-            <div className="rounded-2xl border bg-white p-6 shadow-sm">
-                <h3 className="mb-5 flex items-center gap-2 text-lg font-bold">
-                    <Leaf className="text-green-700" />
-                    Operator Information
-                </h3>
-
-                <div className="grid gap-5 sm:grid-cols-2">
-                    <div>
-                        <p className="text-sm text-gray-500">
-                            Operator Name
-                        </p>
-                        <p className="mt-1 font-semibold">
-                            {batch.operatorName}
-                        </p>
+                {orders.length === 0 ? (
+                    <div className="p-10 text-center text-gray-500">
+                        No orders have been placed for this batch yet.
                     </div>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full min-w-250 text-left text-sm">
+                            <thead className="bg-gray-50 text-gray-600">
+                                <tr>
+                                    <th className="px-5 py-4">Buyer</th>
+                                    <th className="px-5 py-4">Phone</th>
+                                    <th className="px-5 py-4">Delivery District</th>
+                                    <th className="px-5 py-4">Address</th>
+                                    <th className="px-5 py-4">Quantity</th>
+                                    <th className="px-5 py-4">Amount</th>
+                                    <th className="px-5 py-4">Order Status</th>
+                                    <th className="px-5 py-4">Payment Status</th>
+                                </tr>
+                            </thead>
 
-                    <div>
-                        <p className="text-sm text-gray-500">
-                            Operator Email
-                        </p>
-                        <p className="mt-1 font-semibold">
-                            {batch.operatorEmail}
-                        </p>
-                    </div>
+                            <tbody className="divide-y">
+                                {orders.map((order) => (
+                                    <tr key={order._id} className="hover:bg-gray-50">
+                                        <td className="px-5 py-4">
+                                            <p className="font-semibold text-gray-900">
+                                                {order.buyerName}
+                                            </p>
+                                            <p className="text-xs text-gray-500">
+                                                {order.buyerEmail}
+                                            </p>
+                                        </td>
 
-                    <div>
-                        <p className="text-sm text-gray-500">
-                            Farm Name
-                        </p>
-                        <p className="mt-1 font-semibold">
-                            {batch.farmName}
-                        </p>
+                                        <td className="px-5 py-4">
+                                            {order.buyerPhone}
+                                        </td>
+
+                                        <td className="px-5 py-4">
+                                            {order.deliveryDistrict}
+                                        </td>
+
+                                        <td className="max-w-60 px-5 py-4 whitespace-normal">
+                                            {order.deliveryAddress}
+                                        </td>
+
+                                        <td className="px-5 py-4 font-medium">
+                                            {order.quantityKg} KG
+                                        </td>
+
+                                        <td className="px-5 py-4 font-semibold">
+                                            {formatAmount(order.totalAmount)}
+                                        </td>
+
+                                        <td className="px-5 py-4">
+                                            <span
+                                                className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${statusStyle(order.status)}`}
+                                            >
+                                                {order.status.replace("_", " ")}
+                                            </span>
+                                        </td>
+
+                                        <td className="px-5 py-4">
+                                            <span
+                                                className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${statusStyle(order.paymentStatus)}`}
+                                            >
+                                                {order.paymentStatus.replace("_", " ")}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
                     </div>
-                </div>
+                )}
             </div>
         </div>
     );

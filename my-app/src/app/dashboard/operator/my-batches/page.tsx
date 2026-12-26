@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -11,6 +11,12 @@ import {
     CalendarDays,
     MapPin,
     Eye,
+    Pencil,
+    Trash2,
+    Truck,
+    CheckCircle,
+    XCircle,
+    X,
 } from "lucide-react";
 
 interface Batch {
@@ -32,6 +38,23 @@ interface Batch {
     farmName: string;
 }
 
+type EditForm = {
+    title: string;
+    description: string;
+    image: string;
+    district: string;
+    harvestDate: string;
+    totalKg: number;
+    pricePerKg: number;
+    minOrderKg: number;
+    deliveryCharge: number;
+};
+
+type Confirmation = {
+    batch: Batch;
+    action: "delete" | "cancel";
+};
+
 const statusStyles: Record<Batch["status"], string> = {
     open: "bg-green-100 text-green-700",
     dispatched: "bg-blue-100 text-blue-700",
@@ -46,12 +69,31 @@ const formatDate = (date: string) =>
         year: "numeric",
     });
 
+const initialForm: EditForm = {
+    title: "",
+    description: "",
+    image: "",
+    district: "",
+    harvestDate: "",
+    totalKg: 0,
+    pricePerKg: 0,
+    minOrderKg: 0,
+    deliveryCharge: 0,
+};
+
 export default function MyBatchesPage() {
     const [batches, setBatches] = useState<Batch[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [actionLoading, setActionLoading] = useState(false);
 
-    const fetchBatches = async () => {
+    const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
+    const [editForm, setEditForm] = useState<EditForm>(initialForm);
+    const [confirmation, setConfirmation] = useState<Confirmation | null>(
+        null
+    );
+
+    const fetchBatches = useCallback(async () => {
         try {
             setLoading(true);
             setError("");
@@ -64,9 +106,7 @@ export default function MyBatchesPage() {
             const result = await response.json();
 
             if (!response.ok || !result.success) {
-                throw new Error(
-                    result.message || "Failed to fetch batches"
-                );
+                throw new Error(result.message || "Failed to fetch batches");
             }
 
             setBatches(result.data || []);
@@ -79,47 +119,46 @@ export default function MyBatchesPage() {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
-  useEffect(() => {
-    let isMounted = true;
+    useEffect(() => {
+        let cancelled = false;
 
-    const loadBatches = async () => {
-        try {
-            const response = await fetch("/api/operator/batches", {
-                cache: "no-store",
-            });
+        const loadInitialBatches = async () => {
+            try {
+                const response = await fetch("/api/operator/batches", {
+                    method: "GET",
+                    cache: "no-store",
+                });
 
-            const result = await response.json();
+                const result = await response.json();
 
-            if (!response.ok || !result.success) {
-                throw new Error(result.message || "Failed to fetch batches");
+                if (!cancelled) {
+                    if (!response.ok || !result.success) {
+                        setError(result.message || "Failed to fetch batches");
+                    } else {
+                        setBatches(result.data || []);
+                    }
+                    setLoading(false);
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    setError(
+                        err instanceof Error
+                            ? err.message
+                            : "Something went wrong"
+                    );
+                    setLoading(false);
+                }
             }
+        };
 
-            if (isMounted) {
-                setBatches(result.data || []);
-            }
-        } catch (error) {
-            if (isMounted) {
-                setError(
-                    error instanceof Error
-                        ? error.message
-                        : "Something went wrong"
-                );
-            }
-        } finally {
-            if (isMounted) {
-                setLoading(false);
-            }
-        }
-    };
+        void loadInitialBatches();
 
-    loadBatches();
-
-    return () => {
-        isMounted = false;
-    };
-}, []);
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     const counts = {
         all: batches.length,
@@ -127,6 +166,194 @@ export default function MyBatchesPage() {
         dispatched: batches.filter((b) => b.status === "dispatched").length,
         delivered: batches.filter((b) => b.status === "delivered").length,
         cancelled: batches.filter((b) => b.status === "cancelled").length,
+    };
+
+    const handleEdit = (batch: Batch) => {
+        if (batch.status !== "open") return;
+
+        setEditingBatch(batch);
+
+        setEditForm({
+            title: batch.title,
+            description: batch.description,
+            image: batch.image,
+            district: batch.district,
+            harvestDate: batch.harvestDate.slice(0, 10),
+            totalKg: batch.totalKg,
+            pricePerKg: batch.pricePerKg,
+            minOrderKg: batch.minOrderKg,
+            deliveryCharge: batch.deliveryCharge,
+        });
+    };
+
+    const handleSaveEdit = async (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+
+        if (!editingBatch) return;
+
+        const soldKg =
+            editingBatch.totalKg - editingBatch.availableKg;
+
+        if (Number(editForm.totalKg) < soldKg) {
+            alert(`Total quantity cannot be less than ${soldKg} kg already sold.`);
+            return;
+        }
+
+        if (Number(editForm.minOrderKg) > Number(editForm.totalKg)) {
+            alert("Minimum order cannot exceed total quantity.");
+            return;
+        }
+
+        try {
+            setActionLoading(true);
+
+            const response = await fetch(
+                `/api/operator/batches/${editingBatch._id}`,
+                {
+                    method: "PATCH",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        ...editForm,
+                        totalKg: Number(editForm.totalKg),
+                        pricePerKg: Number(editForm.pricePerKg),
+                        minOrderKg: Number(editForm.minOrderKg),
+                        deliveryCharge: Number(editForm.deliveryCharge),
+                    }),
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(result.message || "Failed to update batch");
+            }
+
+            setBatches((previous) =>
+                previous.map((batch) =>
+                    batch._id === editingBatch._id
+                        ? result.data
+                        : batch
+                )
+            );
+
+            setEditingBatch(null);
+            alert("Batch updated successfully.");
+        } catch (err) {
+            alert(
+                err instanceof Error ? err.message : "Failed to update batch"
+            );
+        } finally {
+            setActionLoading(false);
+        }
+    };
+
+    const handleStatusChange = async (
+        batch: Batch,
+        status: "dispatched" | "delivered"
+    ) => {
+        try {
+            setActionLoading(true);
+
+            const response = await fetch(
+                `/api/operator/batches/${batch._id}/status`,
+                {
+                    method: "PATCH",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({ status }),
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || "Failed to update batch status"
+                );
+            }
+
+            setBatches((previous) =>
+                previous.map((item) =>
+                    item._id === batch._id ? result.data : item
+                )
+            );
+        } catch (err) {
+            alert(
+                err instanceof Error
+                    ? err.message
+                    : "Failed to update status"
+            );
+        } finally {
+            setActionLoading(false);
+        }
+    };
+
+    const handleConfirmation = async () => {
+        if (!confirmation) return;
+
+        const { batch, action } = confirmation;
+
+        try {
+            setActionLoading(true);
+
+            const response =
+                action === "delete"
+                    ? await fetch(
+                          `/api/operator/batches/${batch._id}`,
+                          { method: "DELETE" }
+                      )
+                    : await fetch(
+                          `/api/operator/batches/${batch._id}/status`,
+                          {
+                              method: "PATCH",
+                              headers: {
+                                  "Content-Type": "application/json",
+                              },
+                              body: JSON.stringify({
+                                  status: "cancelled",
+                              }),
+                          }
+                      );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message ||
+                        `Failed to ${action} batch`
+                );
+            }
+
+            if (action === "delete") {
+                setBatches((previous) =>
+                    previous.filter((item) => item._id !== batch._id)
+                );
+            } else {
+                setBatches((previous) =>
+                    previous.map((item) =>
+                        item._id === batch._id ? result.data : item
+                    )
+                );
+            }
+
+            setConfirmation(null);
+            alert(
+                action === "delete"
+                    ? "Batch deleted successfully."
+                    : "Batch cancelled successfully."
+            );
+        } catch (err) {
+            alert(
+                err instanceof Error
+                    ? err.message
+                    : `Failed to ${action} batch`
+            );
+        } finally {
+            setActionLoading(false);
+        }
     };
 
     if (loading) {
@@ -143,7 +370,7 @@ export default function MyBatchesPage() {
             <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
                 <p className="text-red-600">{error}</p>
                 <button
-                    onClick={fetchBatches}
+                    onClick={() => void fetchBatches()}
                     className="mt-4 rounded-lg bg-green-700 px-5 py-2 text-white"
                 >
                     Try Again
@@ -187,9 +414,7 @@ export default function MyBatchesPage() {
                         key={item.label}
                         className="rounded-xl border bg-white p-4 shadow-sm"
                     >
-                        <p className="text-sm text-gray-500">
-                            {item.label}
-                        </p>
+                        <p className="text-sm text-gray-500">{item.label}</p>
                         <p className="mt-2 text-2xl font-bold text-gray-900">
                             {item.value}
                         </p>
@@ -197,7 +422,7 @@ export default function MyBatchesPage() {
                 ))}
             </div>
 
-            {/* Batch list */}
+            {/* Batch table */}
             <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
                 <div className="flex items-center justify-between border-b p-4">
                     <h2 className="font-semibold text-gray-800">
@@ -205,7 +430,7 @@ export default function MyBatchesPage() {
                     </h2>
 
                     <button
-                        onClick={fetchBatches}
+                        onClick={() => void fetchBatches()}
                         className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-gray-50"
                     >
                         <RefreshCw size={15} />
@@ -231,7 +456,7 @@ export default function MyBatchesPage() {
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full  min-w-[950px]text-left text-sm">
+                        <table className="w-full min-w-250 text-left text-sm">
                             <thead className="bg-gray-50 text-gray-600">
                                 <tr>
                                     <th className="px-5 py-4">Batch</th>
@@ -239,7 +464,7 @@ export default function MyBatchesPage() {
                                     <th className="px-5 py-4">Sold / Total</th>
                                     <th className="px-5 py-4">Price / KG</th>
                                     <th className="px-5 py-4">Status</th>
-                                    <th className="px-5 py-4">Action</th>
+                                    <th className="px-5 py-4">Actions</th>
                                 </tr>
                             </thead>
 
@@ -281,8 +506,8 @@ export default function MyBatchesPage() {
                                                 </div>
                                             </td>
 
-                                            <td className="px-5 py-4">
-                                                <span className="flex items-center gap-2 text-gray-600">
+                                            <td className="px-5 py-4 text-gray-600">
+                                                <span className="flex items-center gap-2">
                                                     <CalendarDays size={15} />
                                                     {formatDate(batch.harvestDate)}
                                                 </span>
@@ -310,13 +535,80 @@ export default function MyBatchesPage() {
                                             </td>
 
                                             <td className="px-5 py-4">
-                                                <Link
-                                                    href={`/dashboard/operator/my-batches/${batch._id}`}
-                                                    className="inline-flex items-center gap-2 rounded-lg border border-green-700 px-3 py-2 text-sm font-medium text-green-700 hover:bg-green-50"
-                                                >
-                                                    <Eye size={15} />
-                                                    View Details
-                                                </Link>
+                                                <div className="flex min-w-60 flex-wrap gap-2">
+                                                    <Link
+                                                        href={`/dashboard/operator/my-batches/${batch._id}`}
+                                                        className="rounded-lg border border-green-700 px-3 py-2 text-xs font-medium text-green-700 hover:bg-green-50"
+                                                    >
+                                                        <Eye size={14} className="mr-1 inline" />
+                                                        View Orders
+                                                    </Link>
+
+                                                    {batch.status === "open" && (
+                                                        <>
+                                                            <button
+                                                                disabled={actionLoading}
+                                                                onClick={() =>
+                                                                    void handleStatusChange(batch, "dispatched")
+                                                                }
+                                                                className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+                                                            >
+                                                                <Truck size={14} className="mr-1 inline" />
+                                                                Mark Dispatched
+                                                            </button>
+
+                                                            <button
+                                                                disabled={actionLoading}
+                                                                onClick={() => handleEdit(batch)}
+                                                                className="rounded-lg border px-3 py-2 text-xs font-medium hover:bg-gray-50 disabled:opacity-50"
+                                                            >
+                                                                <Pencil size={14} className="mr-1 inline" />
+                                                                Edit
+                                                            </button>
+
+                                                            <button
+                                                                disabled={actionLoading}
+                                                                onClick={() =>
+                                                                    setConfirmation({
+                                                                        batch,
+                                                                        action: "cancel",
+                                                                    })
+                                                                }
+                                                                className="rounded-lg px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                                                            >
+                                                                <XCircle size={14} className="mr-1 inline" />
+                                                                Cancel
+                                                            </button>
+
+                                                            <button
+                                                                disabled={actionLoading}
+                                                                onClick={() =>
+                                                                    setConfirmation({
+                                                                        batch,
+                                                                        action: "delete",
+                                                                    })
+                                                                }
+                                                                className="rounded-lg px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                                                            >
+                                                                <Trash2 size={14} className="mr-1 inline" />
+                                                                Delete
+                                                            </button>
+                                                        </>
+                                                    )}
+
+                                                    {batch.status === "dispatched" && (
+                                                        <button
+                                                            disabled={actionLoading}
+                                                            onClick={() =>
+                                                                void handleStatusChange(batch, "delivered")
+                                                            }
+                                                            className="rounded-lg bg-purple-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+                                                        >
+                                                            <CheckCircle size={14} className="mr-1 inline" />
+                                                            Mark Delivered
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </td>
                                         </tr>
                                     );
@@ -326,6 +618,285 @@ export default function MyBatchesPage() {
                     </div>
                 )}
             </div>
+
+            {/* Edit modal */}
+            {editingBatch && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
+                    <div className="my-8 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
+                        <div className="mb-5 flex items-center justify-between">
+                            <h2 className="text-xl font-bold text-gray-900">
+                                Edit Batch
+                            </h2>
+                            <button
+                                onClick={() => setEditingBatch(null)}
+                                className="rounded-lg p-2 hover:bg-gray-100"
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <form
+                            onSubmit={handleSaveEdit}
+                            className="space-y-4"
+                        >
+                            <div>
+                                <label className="mb-1 block text-sm font-medium">
+                                    Batch Title
+                                </label>
+                                <input
+                                    required
+                                    value={editForm.title}
+                                    onChange={(e) =>
+                                        setEditForm({
+                                            ...editForm,
+                                            title: e.target.value,
+                                        })
+                                    }
+                                    className="w-full rounded-lg border px-3 py-2"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="mb-1 block text-sm font-medium">
+                                    Description
+                                </label>
+                                <textarea
+                                    required
+                                    rows={3}
+                                    value={editForm.description}
+                                    onChange={(e) =>
+                                        setEditForm({
+                                            ...editForm,
+                                            description: e.target.value,
+                                        })
+                                    }
+                                    className="w-full rounded-lg border px-3 py-2"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="mb-1 block text-sm font-medium">
+                                    Image URL
+                                </label>
+                                <input
+                                    required
+                                    type="url"
+                                    value={editForm.image}
+                                    onChange={(e) =>
+                                        setEditForm({
+                                            ...editForm,
+                                            image: e.target.value,
+                                        })
+                                    }
+                                    className="w-full rounded-lg border px-3 py-2"
+                                />
+                            </div>
+
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div>
+                                    <label className="mb-1 block text-sm font-medium">
+                                        District
+                                    </label>
+                                    <input
+                                        required
+                                        value={editForm.district}
+                                        onChange={(e) =>
+                                            setEditForm({
+                                                ...editForm,
+                                                district: e.target.value,
+                                            })
+                                        }
+                                        className="w-full rounded-lg border px-3 py-2"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="mb-1 block text-sm font-medium">
+                                        Harvest Date
+                                    </label>
+                                    <input
+                                        required
+                                        type="date"
+                                        value={editForm.harvestDate}
+                                        onChange={(e) =>
+                                            setEditForm({
+                                                ...editForm,
+                                                harvestDate: e.target.value,
+                                            })
+                                        }
+                                        className="w-full rounded-lg border px-3 py-2"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="mb-1 block text-sm font-medium">
+                                        Total Quantity (kg)
+                                    </label>
+                                    <input
+                                        required
+                                        type="number"
+                                        min={Math.max(
+                                            1,
+                                            editingBatch.totalKg -
+                                                editingBatch.availableKg
+                                        )}
+                                        value={editForm.totalKg}
+                                        onChange={(e) =>
+                                            setEditForm({
+                                                ...editForm,
+                                                totalKg: Number(e.target.value),
+                                            })
+                                        }
+                                        className="w-full rounded-lg border px-3 py-2"
+                                    />
+                                    <p className="mt-1 text-xs text-gray-500">
+                                        Already sold: {editingBatch.totalKg - editingBatch.availableKg} kg
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <label className="mb-1 block text-sm font-medium">
+                                        Price per kg (BDT)
+                                    </label>
+                                    <input
+                                        required
+                                        type="number"
+                                        min="0.01"
+                                        step="0.01"
+                                        value={editForm.pricePerKg}
+                                        onChange={(e) =>
+                                            setEditForm({
+                                                ...editForm,
+                                                pricePerKg: Number(e.target.value),
+                                            })
+                                        }
+                                        className="w-full rounded-lg border px-3 py-2"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="mb-1 block text-sm font-medium">
+                                        Minimum Order (kg)
+                                    </label>
+                                    <input
+                                        required
+                                        type="number"
+                                        min="1"
+                                        value={editForm.minOrderKg}
+                                        onChange={(e) =>
+                                            setEditForm({
+                                                ...editForm,
+                                                minOrderKg: Number(e.target.value),
+                                            })
+                                        }
+                                        className="w-full rounded-lg border px-3 py-2"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="mb-1 block text-sm font-medium">
+                                        Delivery Charge (BDT)
+                                    </label>
+                                    <input
+                                        required
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        value={editForm.deliveryCharge}
+                                        onChange={(e) =>
+                                            setEditForm({
+                                                ...editForm,
+                                                deliveryCharge: Number(e.target.value),
+                                            })
+                                        }
+                                        className="w-full rounded-lg border px-3 py-2"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end gap-3 border-t pt-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setEditingBatch(null)}
+                                    className="rounded-lg border px-4 py-2"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={actionLoading}
+                                    className="rounded-lg bg-green-700 px-5 py-2 text-white disabled:opacity-50"
+                                >
+                                    {actionLoading ? "Saving..." : "Save Changes"}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Delete / Cancel confirmation modal */}
+            {confirmation && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                    <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+                        <div className="mb-4 flex items-center justify-between">
+                            <h2 className="text-lg font-bold text-gray-900">
+                                {confirmation.action === "delete"
+                                    ? "Delete Batch?"
+                                    : "Cancel Batch?"}
+                            </h2>
+                            <button
+                                onClick={() => setConfirmation(null)}
+                                className="rounded-lg p-2 hover:bg-gray-100"
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <p className="text-sm text-gray-600">
+                            Are you sure you want to{" "}
+                            {confirmation.action}{" "}
+                            <strong>{confirmation.batch.title}</strong>?
+                        </p>
+
+                        {confirmation.action === "cancel" && (
+                            <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                                Confirmed orders will be cancelled and their
+                                payment status will become Refund Pending.
+                                Actual Stripe refunds must be processed
+                                separately.
+                            </p>
+                        )}
+
+                        {confirmation.action === "delete" && (
+                            <p className="mt-3 text-sm text-gray-500">
+                                Batches with confirmed orders cannot be deleted.
+                            </p>
+                        )}
+
+                        <div className="mt-6 flex justify-end gap-3">
+                            <button
+                                onClick={() => setConfirmation(null)}
+                                disabled={actionLoading}
+                                className="rounded-lg border px-4 py-2"
+                            >
+                                Keep Batch
+                            </button>
+                            <button
+                                onClick={() => void handleConfirmation()}
+                                disabled={actionLoading}
+                                className="rounded-lg bg-red-600 px-4 py-2 font-medium text-white disabled:opacity-50"
+                            >
+                                {actionLoading
+                                    ? "Please wait..."
+                                    : confirmation.action === "delete"
+                                      ? "Delete Batch"
+                                      : "Confirm Cancellation"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
