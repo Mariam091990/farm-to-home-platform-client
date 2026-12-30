@@ -18,7 +18,7 @@ import {
     XCircle,
     X,
 } from "lucide-react";
-
+import toast from "react-hot-toast";
 interface Batch {
     _id: string;
     cropName: string;
@@ -36,6 +36,7 @@ interface Batch {
     status: "open" | "dispatched" | "delivered" | "cancelled";
     operatorName: string;
     farmName: string;
+    hasConfirmedOrders: boolean;
 }
 
 type EditForm = {
@@ -195,12 +196,12 @@ export default function MyBatchesPage() {
             editingBatch.totalKg - editingBatch.availableKg;
 
         if (Number(editForm.totalKg) < soldKg) {
-            alert(`Total quantity cannot be less than ${soldKg} kg already sold.`);
+            toast.error(`Total quantity cannot be less than ${soldKg} kg already sold.`);
             return;
         }
 
         if (Number(editForm.minOrderKg) > Number(editForm.totalKg)) {
-            alert("Minimum order cannot exceed total quantity.");
+            toast.error("Minimum order cannot exceed total quantity.");
             return;
         }
 
@@ -239,9 +240,9 @@ export default function MyBatchesPage() {
             );
 
             setEditingBatch(null);
-            alert("Batch updated successfully.");
+            toast.success("Batch updated successfully.");
         } catch (err) {
-            alert(
+            toast.error(
                 err instanceof Error ? err.message : "Failed to update batch"
             );
         } finally {
@@ -281,7 +282,7 @@ export default function MyBatchesPage() {
                 )
             );
         } catch (err) {
-            alert(
+            toast.error(
                 err instanceof Error
                     ? err.message
                     : "Failed to update status"
@@ -302,28 +303,28 @@ export default function MyBatchesPage() {
             const response =
                 action === "delete"
                     ? await fetch(
-                          `/api/operator/batches/${batch._id}`,
-                          { method: "DELETE" }
-                      )
+                        `/api/operator/batches/${batch._id}`,
+                        { method: "DELETE" }
+                    )
                     : await fetch(
-                          `/api/operator/batches/${batch._id}/status`,
-                          {
-                              method: "PATCH",
-                              headers: {
-                                  "Content-Type": "application/json",
-                              },
-                              body: JSON.stringify({
-                                  status: "cancelled",
-                              }),
-                          }
-                      );
+                        `/api/operator/batches/${batch._id}/status`,
+                        {
+                            method: "PATCH",
+                            headers: {
+                                "Content-Type": "application/json",
+                            },
+                            body: JSON.stringify({
+                                status: "cancelled",
+                            }),
+                        }
+                    );
 
             const result = await response.json();
 
             if (!response.ok || !result.success) {
                 throw new Error(
                     result.message ||
-                        `Failed to ${action} batch`
+                    `Failed to ${action} batch`
                 );
             }
 
@@ -340,13 +341,13 @@ export default function MyBatchesPage() {
             }
 
             setConfirmation(null);
-            alert(
+            toast.success(
                 action === "delete"
                     ? "Batch deleted successfully."
                     : "Batch cancelled successfully."
             );
         } catch (err) {
-            alert(
+            toast.error(
                 err instanceof Error
                     ? err.message
                     : `Failed to ${action} batch`
@@ -546,12 +547,27 @@ export default function MyBatchesPage() {
 
                                                     {batch.status === "open" && (
                                                         <>
-                                                            <button
+                                                            {/* <button
                                                                 disabled={actionLoading}
                                                                 onClick={() =>
                                                                     void handleStatusChange(batch, "dispatched")
                                                                 }
                                                                 className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+                                                            >
+                                                                <Truck size={14} className="mr-1 inline" />
+                                                                Mark Dispatched
+                                                            </button> */}
+                                                            <button
+                                                                disabled={actionLoading || !batch.hasConfirmedOrders}
+                                                                title={
+                                                                    !batch.hasConfirmedOrders
+                                                                        ? "At least one confirmed order is required to dispatch this batch."
+                                                                        : "Mark batch as dispatched"
+                                                                }
+                                                                onClick={() =>
+                                                                    void handleStatusChange(batch, "dispatched")
+                                                                }
+                                                                className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
                                                             >
                                                                 <Truck size={14} className="mr-1 inline" />
                                                                 Mark Dispatched
@@ -581,14 +597,19 @@ export default function MyBatchesPage() {
                                                             </button>
 
                                                             <button
-                                                                disabled={actionLoading}
+                                                                disabled={actionLoading || batch.hasConfirmedOrders}
+                                                                title={
+                                                                    batch.hasConfirmedOrders
+                                                                        ? "Cannot delete a batch with confirmed orders."
+                                                                        : "Delete batch"
+                                                                }
                                                                 onClick={() =>
                                                                     setConfirmation({
                                                                         batch,
                                                                         action: "delete",
                                                                     })
                                                                 }
-                                                                className="rounded-lg px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                                                                className="rounded-lg px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                                                             >
                                                                 <Trash2 size={14} className="mr-1 inline" />
                                                                 Delete
@@ -717,6 +738,7 @@ export default function MyBatchesPage() {
                                     <input
                                         required
                                         type="date"
+                                        min={new Date().toLocaleDateString("en-CA")}
                                         value={editForm.harvestDate}
                                         onChange={(e) =>
                                             setEditForm({
@@ -738,7 +760,7 @@ export default function MyBatchesPage() {
                                         min={Math.max(
                                             1,
                                             editingBatch.totalKg -
-                                                editingBatch.availableKg
+                                            editingBatch.availableKg
                                         )}
                                         value={editForm.totalKg}
                                         onChange={(e) =>
@@ -890,8 +912,8 @@ export default function MyBatchesPage() {
                                 {actionLoading
                                     ? "Please wait..."
                                     : confirmation.action === "delete"
-                                      ? "Delete Batch"
-                                      : "Confirm Cancellation"}
+                                        ? "Delete Batch"
+                                        : "Confirm Cancellation"}
                             </button>
                         </div>
                     </div>

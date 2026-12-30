@@ -1,3 +1,5 @@
+
+export const instant = false;
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import {
@@ -8,7 +10,7 @@ import {
     ShoppingBag,
 } from "lucide-react";
 
-export const instant = false;
+
 
 export default async function UserProfilePage() {
     const session = await auth.api.getSession({
