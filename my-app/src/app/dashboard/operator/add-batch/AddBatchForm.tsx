@@ -17,6 +17,7 @@ import {
     Weight,
     Banknote,
     Leaf,
+    Sparkles,
 } from "lucide-react";
 import Image from "next/image";
 import { toast } from "react-hot-toast";
@@ -97,6 +98,7 @@ const districts = [
 const initialForm = {
     cropId: "",
     title: "",
+    quality: "",
     description: "",
     district: "",
     harvestDate: "",
@@ -129,6 +131,7 @@ export default function AddBatchPage() {
 
     const [submitting, setSubmitting] = useState(false);
     const [uploading, setUploading] = useState(false);
+    const [generatingDescription, setGeneratingDescription] = useState(false);
 
     const [error, setError] = useState("");
     const [message, setMessage] = useState("");
@@ -180,6 +183,40 @@ export default function AddBatchPage() {
             ...prev,
             [name]: value,
         }));
+    };
+
+    const generateDescription = async () => {
+        const selectedCrop = crops.find((crop) => crop._id === formData.cropId);
+        if (!selectedCrop || !formData.title.trim() || !formData.district || !formData.quality.trim()) {
+            toast.error("Choose a crop, enter a batch title, select a district, and add quality keywords first.");
+            return;
+        }
+
+        try {
+            setGeneratingDescription(true);
+            const response = await fetch("/api/ai/description", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    cropName: selectedCrop.name,
+                    title: formData.title.trim(),
+                    district: formData.district,
+                    quality: formData.quality.trim(),
+                }),
+            });
+            const result = await response.json();
+
+            if (!response.ok || !result.success || typeof result.description !== "string") {
+                throw new Error(result.message || "Could not generate a description.");
+            }
+
+            setFormData((prev) => ({ ...prev, description: result.description }));
+            toast.success("Description drafted. Review and edit it before publishing.");
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Could not generate a description.");
+        } finally {
+            setGeneratingDescription(false);
+        }
     };
 
     const handleImageChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -509,12 +546,46 @@ export default function AddBatchPage() {
                             </div>
 
                             <div className="sm:col-span-2">
-                                <label
-                                    htmlFor="description"
-                                    className={labelClass}
-                                >
-                                    Description *
+                                <label htmlFor="quality" className={labelClass}>
+                                    Quality keywords for AI *
                                 </label>
+                                <input
+                                    id="quality"
+                                    name="quality"
+                                    value={formData.quality}
+                                    onChange={handleChange}
+                                    placeholder="e.g. sweet, ripe, firm texture"
+                                    className={inputClass}
+                                    maxLength={300}
+                                    required
+                                />
+                                <p className="mt-1.5 text-xs text-gray-500">
+                                    Add a few accurate details to guide the AI draft.
+                                </p>
+                            </div>
+
+                            <div className="sm:col-span-2">
+                                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                    <label htmlFor="description" className="text-sm font-semibold text-gray-700">
+                                        Description *
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={generateDescription}
+                                        disabled={generatingDescription || loadingCrops}
+                                        className="inline-flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm font-semibold text-green-800 transition hover:border-green-300 hover:bg-green-100 disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        {generatingDescription ? (
+                                            <Loader2 size={16} className="animate-spin" />
+                                        ) : (
+                                            <Sparkles size={16} />
+                                        )}
+                                        {generatingDescription ? "Writing draft..." : "AI assistant · Draft description"}
+                                    </button>
+                                </div>
+                                <p className="mb-2 text-xs text-gray-500">
+                                    Uses your crop, batch title, and district. Review the draft and edit it before publishing.
+                                </p>
 
                                 <textarea
                                     id="description"
