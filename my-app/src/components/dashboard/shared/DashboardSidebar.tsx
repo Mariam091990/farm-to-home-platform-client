@@ -57,11 +57,11 @@ const roleBasedSidebarItems: Partial<
             icon: UserRound,
 
         },
-        {
-            title: "All Orders",
-            url: "/dashboard/admin/all-orders",
-            icon: Package,
-        },
+        // {
+        //     title: "All Orders",
+        //     url: "/dashboard/admin/all-orders",
+        //     icon: Package,
+        // },
         {
             title: "All Batches",
             url: "/dashboard/admin/all-batches",
