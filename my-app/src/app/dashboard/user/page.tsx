@@ -12,13 +12,13 @@ const quickActions = [
     {
         title: "Explore Harvests",
         description: "Discover fresh harvest batches directly from farmers and operators.",
-        href: "/AllCrops",
+        href: "/batches",
         icon: Sprout,
     },
     {
         title: "My Orders",
         description: "Track your pre-orders and check their current delivery status.",
-        href: "/dashboard/user/my-orders",
+        href: "/dashboard/user/orders",
         icon: ShoppingBag,
     },
     {
@@ -30,7 +30,7 @@ const quickActions = [
     {
         title: "My Profile",
         description: "View and manage your personal and delivery information.",
-        href: "/dashboard/user/profile",
+        href: "/dashboard/profile",
         icon: UserRound,
     },
 ];
@@ -50,7 +50,7 @@ export default function UserDashboardPage() {
                     purchases — all in one place.
                 </p>
                 <Link
-                    href="/AllCrops"
+                    href="/batches"
                     className="mt-6 inline-flex items-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-50"
                 >
                     Explore Harvests <ArrowRight size={18} />
