@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { headers } from "next/headers";
+// import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 
 export const GET = async (request: NextRequest) => {
     try {
+        //   await connection();
         // 1. Verify the logged-in user
         const session = await auth.api.getSession({
-            headers: await headers(),
+            headers: request.headers,
         });
 
         if (!session?.user) {

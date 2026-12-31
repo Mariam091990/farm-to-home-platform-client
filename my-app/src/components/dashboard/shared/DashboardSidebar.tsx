@@ -77,7 +77,7 @@ const roleBasedSidebarItems: Partial<
 
         {
             title: "profile",
-            url: "/dashboard/admin/profile",
+            url: "/dashboard/profile",
             icon: UserRound,
 
         }
@@ -100,7 +100,7 @@ const roleBasedSidebarItems: Partial<
         },
         {
             title: "Profile",
-            url: "/dashboard/operator/profile",
+            url: "/dashboard/profile",
             icon: UserRound,
         },
     ],
@@ -118,7 +118,7 @@ const roleBasedSidebarItems: Partial<
         },
         {
             title: "Profile",
-            url: "/dashboard/user/profile",
+            url: "/dashboard/profile",
             icon: UserRound,
         }
 

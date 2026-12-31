@@ -29,10 +29,11 @@ import {
 
 const navLinks = [
     { name: "Home", href: "/" },
-    { name: "All Crops", href: "/AllCrops" },
-    { name: "About Us", href: "/about" },
-    { name: "Contact Us", href: "/contact" },
-    { name: "How It Works", href: "/how-it-works" },
+    // { name: "All Crops", href: "/AllCrops" },
+    {name: "AI Assistant", href:"/ai-assistant"},
+    { name: "About Us", href: "/#about-us" },
+    // { name: "Contact Us", href: "/contact" },
+    { name: "How It Works", href: "/#how-it-works" },
 ];
 
 export default function Navbar() {
@@ -123,9 +124,10 @@ const dashboardHref =
                                 className="border-stone-700 bg-stone-900 text-white"
                             >
                                 {link.name === "Home" && "Return to homepage"}
-                                {link.name === "All Crops" && "Browse available Crops"}
+                                {link.name==="AI Assistant" && "Help you To Find available Batches"}
+                                {/* {link.name === "All Crops" && "Browse available Crops"} */}
                                 {link.name === "About Us" && "Learn more about us"}
-                                {link.name === "Contact Us" && "Get in touch with us"}
+                                {/* {link.name === "Contact Us" && "Get in touch with us"} */}
                                 {link.name === "How It Works" && "Learn how our platform works"}
                             </TooltipContent>
                         </Tooltip>

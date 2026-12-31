@@ -1,15 +1,18 @@
 
-import { NextResponse } from "next/server";
-import { headers } from "next/headers";
+import {NextRequest, NextResponse } from "next/server";
+// import { connection } from "next/server";
+// import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL;
 const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET;
 
-export async function GET() {
+export async function GET(request:NextRequest) {
+    
     try {
+        // await connection();
         const session = await auth.api.getSession({
-            headers: await headers(),
+            headers: request. headers,
         });
 
         if (!session) {

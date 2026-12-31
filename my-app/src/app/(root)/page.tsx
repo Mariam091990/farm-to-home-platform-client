@@ -14,6 +14,7 @@ import BatchCard, {
 
 import { connection } from "next/server";
 
+import AboutUs from "@/components/shared/AboutUs";
 // async function getLatestBatches(): Promise<Batch[]> {
 //     try {
 //         const apiUrl = process.env.NEXT_PUBLIC_API_URL;
@@ -117,7 +118,7 @@ async function getLatestBatches(): Promise<Batch[]> {
 export const instant = false;
 
 export default async function HomePage() {
-  await connection();
+    await connection();
 
     const batches = await getLatestBatches();
 
@@ -279,8 +280,12 @@ export default async function HomePage() {
                 )}
             </section>
 
+            <AboutUs />
+
             {/* How It Works */}
-            <section className="bg-green-50 py-16">
+            <section
+                id="how-it-works"
+                className="bg-green-50 py-16">
                 <div className="mx-auto max-w-7xl px-6">
                     <div className="text-center">
                         <span className="text-sm font-bold uppercase tracking-widest text-green-700">
